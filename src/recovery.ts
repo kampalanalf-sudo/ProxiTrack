@@ -1,3 +1,27 @@
+export const STOLEN_HANDSET_CATEGORY = "Stolen handset tracking";
+export type RecoveryRegistration = {
+  imeis: string[];
+  lostAt: string;
+  authority: string;
+};
+export type RecoveryCase = {
+  id: string;
+  title: string;
+  recovery?: RecoveryRegistration;
+};
+// Derive the initial worksheet from the case: one persisted intake, no second write to lose.
+export function caseRecoveryFile(c: RecoveryCase): RecoveryFile | null {
+  return c.recovery
+    ? {
+        id: `case-recovery-${c.id}`,
+        title: c.title,
+        caseId: c.id,
+        ...c.recovery,
+        records: [],
+        demo: false,
+      }
+    : null;
+}
 export type RecoveryRecord = {
   id: string;
   at: string;

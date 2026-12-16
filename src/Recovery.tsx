@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import {
   analyzeRecovery,
+  caseRecoveryFile,
+  type RecoveryCase,
   maskImei,
   sampleRecovery,
   validImei,
@@ -33,10 +35,12 @@ const date = (v: string) =>
   }) + " UTC";
 export default function Recovery({
   cases,
+  caseId,
 }: {
-  cases: { id: string; title: string }[];
+  cases: RecoveryCase[];
+  caseId?: string;
 }) {
-  const [files, setFiles] = useState<RecoveryFile[]>(() => {
+  const [storedFiles, setFiles] = useState<RecoveryFile[]>(() => {
     try {
       return (
         JSON.parse(localStorage.getItem("pt-recovery-v1") || "null") ?? [
@@ -47,14 +51,24 @@ export default function Recovery({
       return [sampleRecovery];
     }
   });
-  const [fileId, setFileId] = useState(files[0]?.id || "");
+  const caseFiles = cases
+    .map(caseRecoveryFile)
+    .filter((f): f is RecoveryFile => f !== null);
+  const files = [
+    ...storedFiles,
+    ...caseFiles.filter((f) => !storedFiles.some((saved) => saved.id === f.id)),
+  ];
+  const availableFiles = caseId
+    ? files.filter((f) => f.caseId === caseId)
+    : files;
+  const [fileId, setFileId] = useState(availableFiles[0]?.id || "");
   const [form, setForm] = useState<"file" | "record" | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState("Trail");
   const [filter, setFilter] = useState("All observations");
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const file = files.find((f) => f.id === fileId);
+  const file = availableFiles.find((f) => f.id === fileId);
   const rows = file ? analyzeRecovery(file) : [];
   const visible = rows.filter(
     (r) =>
@@ -229,7 +243,7 @@ export default function Recovery({
               setMessage("");
             }}
           >
-            {files.map((f) => (
+            {availableFiles.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.title}
                 {f.demo ? " · Demo" : ""}

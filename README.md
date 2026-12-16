@@ -53,3 +53,11 @@ Repository administrators must first select **Settings → Pages → Build and d
 Expected project URL, once deployment succeeds: https://kampalanalf-sudo.github.io/ProxiTrack/
 
 Publishing does not provide a backend, authentication, secure storage, or real carrier access. Browser-local records from the development preview do not transfer to the published site's origin. Use fictional data only.
+
+### Stolen handset case intake
+
+Select **Stolen handset tracking** in **New case → Category**. This reveals required fields for one or two distinct valid IMEIs, the loss/theft time in UTC, an ownership/authority reference, and an authorization acknowledgment. Invalid checksums, duplicate IMEIs, and future loss times are rejected before a case is created.
+
+Saving opens the case with its own IMEI/SIM recovery workspace. The same linked worksheet also appears in **Device recovery**. Registration is stored with the case; the initial worksheet is derived using a stable case-based ID, avoiding duplicate worksheets or a separate registration write. Evidence observations persist in the recovery store. Ordinary case categories do not retain hidden recovery-intake values. Case JSON exports mask registered IMEIs (free-text fields still require review); full registered IMEIs remain browser-local for exact matching.
+
+This connection uses the existing evidence-correlation logic, not a live carrier service. Adding a case does not automatically obtain SIM records or initiate phone tracking.

@@ -27,8 +27,15 @@ import {
 } from "lucide-react";
 import "./styles.css";
 import Recovery from "./Recovery";
+import {
+  STOLEN_HANDSET_CATEGORY,
+  validImei,
+  maskImei,
+  type RecoveryRegistration,
+} from "./recovery";
 
 type Case = {
+  recovery?: RecoveryRegistration;
   id: string;
   title: string;
   category: string;
@@ -181,6 +188,14 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All statuses");
   const [modal, setModal] = useState("");
+  const [caseCategory, setCaseCategory] = useState("SIM swap");
+  const [intakeError, setIntakeError] = useState("");
+  useEffect(() => {
+    if (modal === "New case") {
+      setCaseCategory("SIM swap");
+      setIntakeError("");
+    }
+  }, [modal]);
   const [selected, setSelected] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [tab, setTab] = useState("All cases");
@@ -237,7 +252,42 @@ export default function App() {
     const d = new FormData(e.currentTarget);
     const val = (k: string) => String(d.get(k) || "").trim();
     if (modal === "New case") {
+      let recovery: RecoveryRegistration | undefined;
+      if (val("category") === STOLEN_HANDSET_CATEGORY) {
+        const imeis = val("recoveryImeis")
+          .split(/[\s,]+/)
+          .filter(Boolean);
+        const lostAt = val("recoveryLostAt") + "Z";
+        if (
+          imeis.length < 1 ||
+          imeis.length > 2 ||
+          !imeis.every(validImei) ||
+          new Set(imeis).size !== imeis.length
+        ) {
+          setIntakeError(
+            "Provide one or two distinct valid 15-digit IMEIs, including their check digits.",
+          );
+          return;
+        }
+        if (
+          !Number.isFinite(Date.parse(lostAt)) ||
+          Date.parse(lostAt) > Date.now()
+        ) {
+          setIntakeError(
+            "Enter a valid loss date and time that is not in the future.",
+          );
+          return;
+        }
+        if (!val("recoveryAuthority") || !d.get("recoveryAuthorized")) {
+          setIntakeError(
+            "Provide the ownership/authority reference and confirm authorization.",
+          );
+          return;
+        }
+        recovery = { imeis, lostAt, authority: val("recoveryAuthority") };
+      }
       const n: Case = {
+        ...(recovery ? { recovery } : {}),
         id: `CSU-2026-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         title: val("title"),
         category: val("category"),
@@ -250,7 +300,11 @@ export default function App() {
         evidence: [],
       };
       setCases([n, ...cases]);
-      notify("Case created successfully");
+      if (recovery) {
+        setSelected(n.id);
+        setPage("Cases");
+        notify("Case created with a linked IMEI / SIM recovery worksheet.");
+      } else notify("Case created successfully");
     } else if (modal === "Add participant") {
       if (!/^\+256\d{9}$/.test(val("phone"))) {
         notify("Use a valid +256 number with 9 following digits.");
@@ -303,7 +357,15 @@ export default function App() {
     setModal("");
   }
   function exportCases() {
-    const blob = new Blob([JSON.stringify(cases, null, 2)], {
+    const exportedCases = cases.map((c) =>
+      c.recovery
+        ? {
+            ...c,
+            recovery: { ...c.recovery, imeis: c.recovery.imeis.map(maskImei) },
+          }
+        : c,
+    );
+    const blob = new Blob([JSON.stringify(exportedCases, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -312,7 +374,9 @@ export default function App() {
     a.download = "proxitrack-cases.json";
     a.click();
     URL.revokeObjectURL(url);
-    notify("Case export downloaded");
+    notify(
+      "Case export downloaded. Registered IMEIs are masked; review free-text references before sharing.",
+    );
   }
   return (
     <div className="app">
@@ -588,6 +652,24 @@ export default function App() {
                   )}
                 </section>
               </div>
+              {active.category === STOLEN_HANDSET_CATEGORY && (
+                <section className="case-recovery-section">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Stolen handset · IMEI / SIM recovery</h2>
+                      <p>
+                        Case-linked observations and a color-coded evidence
+                        trail.
+                      </p>
+                    </div>
+                  </div>
+                  <Recovery
+                    key={active.id}
+                    cases={[active]}
+                    caseId={active.id}
+                  />
+                </section>
+              )}
             </>
           ) : (
             <>
@@ -1253,9 +1335,17 @@ export default function App() {
                     <div className="form-row">
                       <label>
                         Category
-                        <select name="category">
+                        <select
+                          name="category"
+                          value={caseCategory}
+                          onChange={(e) => {
+                            setCaseCategory(e.target.value);
+                            setIntakeError("");
+                          }}
+                        >
                           {[
                             "SIM swap",
+                            STOLEN_HANDSET_CATEGORY,
                             "Financial fraud",
                             "Phishing",
                             "Account security",
@@ -1276,6 +1366,63 @@ export default function App() {
                         </select>
                       </label>
                     </div>
+                    {caseCategory === STOLEN_HANDSET_CATEGORY && (
+                      <fieldset className="handset-intake">
+                        <legend>
+                          <Smartphone size={15} /> Stolen handset recovery
+                        </legend>
+                        <p>
+                          Creates a linked IMEI / SIM evidence worksheet. No
+                          live tracking or carrier lookup. Use fictional data in
+                          this demo.
+                        </p>
+                        <label>
+                          Reported IMEI(s)
+                          <input
+                            name="recoveryImeis"
+                            required
+                            maxLength={40}
+                            placeholder="One or two 15-digit IMEIs, comma-separated"
+                          />
+                        </label>
+                        <label>
+                          Loss / theft time (UTC)
+                          <input
+                            type="datetime-local"
+                            name="recoveryLostAt"
+                            required
+                          />
+                        </label>
+                        <label>
+                          Ownership / authority reference
+                          <input
+                            name="recoveryAuthority"
+                            required
+                            maxLength={250}
+                            placeholder="Receipt, owner report, or authorization reference"
+                          />
+                        </label>
+                        <label className="handset-authorized">
+                          <input
+                            type="checkbox"
+                            name="recoveryAuthorized"
+                            required
+                          />
+                          I am authorized to use the supplied records for this
+                          case and am using fictional data in this demo.
+                        </label>
+                        <p>
+                          After registration, add sourced SIM/IMEI observations
+                          to build the colored evidence trail. A SIM association
+                          alone does not prove ownership.
+                        </p>
+                      </fieldset>
+                    )}
+                    {intakeError && (
+                      <p role="alert" className="recovery-error">
+                        {intakeError}
+                      </p>
+                    )}
                     <label>
                       Assigned to
                       <select name="assignee">
