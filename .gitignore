@@ -1,0 +1,9 @@
+# Secrets — WiFi password and ntfy topic live here
+firmware/smart_trap/config.h
+
+# Build artifacts
+firmware/**/build/
+firmware/**/.pio/
+*.elf
+*.bin
+*.map
